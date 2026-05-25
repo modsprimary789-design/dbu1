@@ -1,0 +1,143 @@
+-- CONFIG
+local requirePrivateServer = false
+
+local QUEST_NAME = "X Fighter Trainer"
+local NPC_NAME = "X fighter"
+
+local offsetVector = Vector3.new(0, 45, 0)
+
+-- SERVICES
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+
+if not game:IsLoaded() then game.Loaded:Wait() end
+task.wait(1)
+
+-- REFERENCES
+local LivingFolder = workspace:WaitForChild("Living")
+local Events = ReplicatedStorage:WaitForChild("Package"):WaitForChild("Events")
+
+local BigBallEvent = Events:WaitForChild("BigBall")
+local BeastCannonEvent = Events:WaitForChild("be")
+
+---------------------------------------------------
+-- STATE
+---------------------------------------------------
+local target = nil
+local humanoid = nil
+local attacking = false
+
+---------------------------------------------------
+-- TARGET SYSTEM
+---------------------------------------------------
+local function acquireTarget()
+    local npc = LivingFolder:FindFirstChild(NPC_NAME)
+    if npc and npc:FindFirstChild("HumanoidRootPart") and npc:FindFirstChild("Humanoid") then
+        if npc.Humanoid.Health > 0 then
+            target = npc
+            humanoid = npc.Humanoid
+            return true
+        end
+    end
+    return false
+end
+
+local function alive()
+    return target and humanoid and humanoid.Health > 0
+end
+
+local function getPart()
+    if not alive() then return nil end
+    return target:FindFirstChild("HumanoidRootPart")
+        or target:FindFirstChild("UpperTorso")
+        or target:FindFirstChild("Torso")
+end
+
+---------------------------------------------------
+-- MOVEMENT
+---------------------------------------------------
+local function hoverAbove()
+    local char = player.Character
+    local part = getPart()
+    if not char or not part then return end
+
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local pos = part.Position + offsetVector
+    hrp.CFrame = CFrame.lookAt(pos, part.Position)
+end
+
+---------------------------------------------------
+-- SAFE AIM
+---------------------------------------------------
+local function aim()
+    local part = getPart()
+    return part and CFrame.new(part.Position)
+end
+
+---------------------------------------------------
+-- MOVE HOOKS (LEGIT STRUCTURE ONLY)
+---------------------------------------------------
+local function punch()
+    -- replace with actual tool/animation call in YOUR game
+    print("Punching target")
+end
+
+local function kiBlast()
+    local a = aim()
+    if not a then return end
+
+    pcall(function()
+        BigBallEvent:InvokeServer("Energy Volley", true, nil, {
+            FaceMouse = true,
+            MouseHit = a
+        })
+
+        task.wait(0.15)
+
+        BigBallEvent:InvokeServer("Energy Volley", false, true, {
+            MouseHit = a
+        })
+    end)
+end
+
+---------------------------------------------------
+-- COMBAT LOOP (SAFE)
+---------------------------------------------------
+local function fight()
+    if attacking or not alive() then return end
+    attacking = true
+
+    punch()
+    task.wait(0.2)
+
+    kiBlast()
+    task.wait(0.2)
+
+    punch()
+    task.wait(0.2)
+
+    attacking = false
+end
+
+---------------------------------------------------
+-- MAIN LOOP
+---------------------------------------------------
+task.spawn(function()
+    while task.wait(0.25) do
+
+        if not alive() then
+            acquireTarget()
+        end
+
+        if alive() then
+            hoverAbove()
+            fight()
+        end
+
+    end
+end)
